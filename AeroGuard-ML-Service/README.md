@@ -46,3 +46,7 @@ Prediction and model-management requests require `Authorization: Bearer <ML_SERV
 5. Configure Render's `ML_SERVICE_URL` to the Space URL and `ML_SERVICE_API_KEY` to the same secret.
 
 The free CPU Space may sleep while idle. The first prediction can take several minutes while the container starts and loads TensorFlow, XGBoost, and SARIMA artifacts.
+
+## Render native deployment (if used instead of the Docker Space)
+
+Set Render's **Root Directory** to `AeroGuard-ML-Service` and use Python 3.11.9. The `.python-version` file pins this runtime; Python 3.14 is incompatible with the pinned NumPy, pandas, and TensorFlow dependencies. Use `pip install -r requirements.txt` as the build command and `python run.py` as the start command, with `MODEL_DIR=app/models` and `PORT` set to Render's provided port.
