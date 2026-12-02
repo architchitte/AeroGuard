@@ -158,7 +158,7 @@ Deploy in this order so each dependent service is available before its caller:
 ### 2. Deploy the main backend to Render
 
 1. Connect the Git repository and use the root `render.yaml` Blueprint.
-2. The service uses `AeroGuard-Backend/` as its root, installs `requirements.txt`, runs `python run.py`, and checks `/health`.
+2. The service uses `AeroGuard-Backend/` as its root, pins Python to 3.11.9 via `.python-version` (also set in `render.yaml`), installs `requirements.txt`, runs `python run.py`, and checks `/health`. If configuring the service manually instead of using the Blueprint, ensure Render's Python version is set to 3.11.9; Python 3.14 is incompatible with the pinned Pydantic 2.6.1 dependency.
 3. Set `ML_SERVICE_URL` to the Hugging Face Space URL and `ML_SERVICE_API_KEY` to the same secret used by the Space.
 4. Set WAQI and Groq keys, strong `SECRET_KEY` and `JWT_SECRET_KEY` values, and `CORS_ORIGINS` to the exact Vercel production origin (plus local origins only if needed).
 5. Verify the Render `/health` endpoint, then `/health/ready` to check Render-to-Hugging-Face readiness.
