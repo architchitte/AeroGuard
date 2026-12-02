@@ -16,7 +16,7 @@ services:
       - key: ML_SERVICE_API_KEY
         sync: false
       - key: CORS_ORIGINS
-        sync: false
+        value: https://aero-guard-delta.vercel.app
       - key: REALTIME_AQI_API_KEY
         sync: false
       - key: GROQ_API_KEY
