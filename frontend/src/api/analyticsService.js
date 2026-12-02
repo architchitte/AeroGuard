@@ -1,48 +1,13 @@
 import axios from 'axios';
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, ML_REQUEST_TIMEOUT_MS } from './apiConfig';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
-
-/* ================= FIXED FEATURE DEFINITIONS ================= */
-
-const BASE_FEATURES = {
-  pm25: [
-    "PM2.5 Accumulation",
-    "Traffic Emissions",
-    "Weather Stability",
-    "Urban Density",
-    "Low Wind Speed",
-  ],
-  pm10: [
-    "PM10 Dust",
-    "Construction Activity",
-    "Vehicular Load",
-    "Road Conditions",
-    "Wind Dispersion",
-  ],
-  no2: [
-    "Vehicular Emissions",
-    "Traffic Congestion",
-    "Fuel Quality",
-    "Urban Density",
-    "Time of Day",
-  ],
-};
-
-const METRO_CITIES = [
-  "delhi",
-  "mumbai",
-  "kolkata",
-  "chennai",
-  "bengaluru",
-];
-
-/* ================= SERVICE ================= */
 
 export const analyticsService = {
   /* ---------- Health ---------- */
@@ -50,138 +15,104 @@ export const analyticsService = {
     try {
       const response = await apiClient.get('/api/v1/health');
       return response.data;
-    } catch (error) {
+    } catch {
       return { status: 'offline', timestamp: new Date().toISOString() };
     }
   },
 
-  /* ---------- Historical Trends ---------- */
+  /* ---------- Verified Historical Observations ---------- */
   getHistoricalAnalysis: async (timeRange, city = 'Mumbai') => {
-    try {
-      const response = await apiClient.get(
-        `/api/v1/realtime-aqi/history/${city}`,
-        { params: { days: timeRange } }
-      );
+    const response = await apiClient.get(
+      `/api/v1/realtime-aqi/history/${encodeURIComponent(city)}`,
+      { params: { days: timeRange }, timeout: ML_REQUEST_TIMEOUT_MS }
+    );
 
-      if (response.data.status === 'success') {
-        return response.data.data.map(item => ({
-          date: new Date(item.date).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-          }),
-          pm25: item.pm25,
-          pm10: item.pm10,
-          no2: item.no2,
-          o3: item.o3,
-          aqi: item.aqi,
-        }));
-      }
-    } catch (e) {
-      console.warn("History API failed, using mock");
+    if (response.data?.status !== 'success') {
+      throw new Error(response.data?.detail || 'Failed to load historical data');
     }
 
-    // fallback mock
-    const data = [];
-    const now = new Date();
-    for (let i = timeRange; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      data.push({
-        date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        pm25: 80 + Math.random() * 80,
-        pm10: 120 + Math.random() * 100,
-        no2: 30 + Math.random() * 40,
-        o3: 20 + Math.random() * 30,
-        aqi: 100 + Math.random() * 80,
-      });
-    }
-    return data;
+    const rows = (response.data.data || []).map((item) => ({
+      date: new Date(`${item.date}T00:00:00`).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      }),
+      isoDate: item.date,
+      pm25: item.pm25 ?? null,
+      pm10: item.pm10 ?? null,
+      no2: item.no2 ?? null,
+      o3: item.o3 ?? null,
+      aqi: item.aqi ?? null,
+      source: item.source,
+    }));
+
+    return {
+      rows,
+      limitedHistory: Boolean(response.data.limited_history),
+      note: response.data.note || null,
+    };
   },
 
-  /* ---------- XAI FEATURE IMPORTANCE ---------- */
-  getFeatureImportance: async (
-    city,
-    aqi = 120,
-    dominant = "pm25",
-    timeRange = 7
-  ) => {
-    const features = BASE_FEATURES[dominant] || BASE_FEATURES.pm25;
-    const isMetro = METRO_CITIES.includes(city.toLowerCase());
+  /* ---------- Genuine ML Explainable AI (TreeSHAP + Measured Drivers) ---------- */
+  getFeatureImportance: async (city = 'Mumbai', aqi = null) => {
+    const params = { city };
+    if (aqi != null && Number.isFinite(Number(aqi))) {
+      params.aqi = Number(aqi);
+    }
+    const res = await apiClient.get('/api/v1/analytics/xai', {
+      params,
+      timeout: ML_REQUEST_TIMEOUT_MS,
+    });
+    if (res.data?.status !== 'success') {
+      throw new Error('Failed to fetch XAI attributions');
+    }
+    return {
+      xai: res.data.xai || [],
+      pollutantDrivers: res.data.pollutant_drivers || [],
+      method: res.data.method || 'XGBoost TreeSHAP',
+      modelPrediction: res.data.model_prediction,
+    };
+  },
 
-    /* Severity factor based on AQI */
-    const severity =
-      aqi > 200 ? 1.0 :
-        aqi > 150 ? 0.9 :
-          aqi > 100 ? 0.75 :
-            0.6;
+  /* ---------- Live Pollutant Composition ---------- */
+  getPollutantComposition: async (city = 'Mumbai') => {
+    const res = await apiClient.get(`/api/v1/realtime-aqi/city/${encodeURIComponent(city)}`);
+    if (res.data?.status !== 'success' || !res.data?.data) {
+      throw new Error('Failed to fetch pollutant composition');
+    }
+    const d = res.data.data;
+    const pol = d.pollutants || {};
+    const entries = [
+      { name: 'PM2.5', val: pol.pm25 ?? d.iaqi?.pm25?.v ?? null },
+      { name: 'PM10', val: pol.pm10 ?? d.iaqi?.pm10?.v ?? null },
+      { name: 'NO2', val: pol.no2 ?? d.iaqi?.no2?.v ?? null },
+      { name: 'O3', val: pol.o3 ?? d.iaqi?.o3?.v ?? null },
+      { name: 'SO2', val: pol.so2 ?? d.iaqi?.so2?.v ?? null },
+      { name: 'CO', val: pol.co ?? d.iaqi?.co?.v ?? null },
+    ].filter((e) => e.val != null && Number(e.val) > 0);
 
-    /* Time smoothing factor */
-    const timeFactor =
-      timeRange >= 30 ? 0.85 :
-        timeRange >= 14 ? 0.95 :
-          1.05;
+    const total = entries.reduce((sum, e) => sum + Number(e.val), 0);
+    if (total <= 0) return [];
 
-    /* Metro adjustment */
-    const metroBoost = isMetro ? 1.05 : 0.95;
-
-    return features.map((feature, index) => ({
-      feature,
-      score: Number(
-        (
-          severity *
-          timeFactor *
-          metroBoost *
-          (1 - index * 0.12)
-        ).toFixed(2)
-      ),
+    return entries.map((e) => ({
+      name: e.name,
+      value: Math.round((Number(e.val) / total) * 100),
+      raw: Number(e.val),
     }));
   },
 
-  /* ---------- Pollutant Composition ---------- */
-  getPollutantComposition: async (city = 'Mumbai') => {
-    try {
-      const res = await apiClient.get(`/api/v1/realtime-aqi/city/${city}`);
-      if (res.data.status === 'success') {
-        const d = res.data.data;
-        const total = d.pm25 + d.pm10 + d.no2 + d.o3;
-
-        return [
-          { name: 'PM2.5', value: Math.round((d.pm25 / total) * 100) },
-          { name: 'PM10', value: Math.round((d.pm10 / total) * 100) },
-          { name: 'NO2', value: Math.round((d.no2 / total) * 100) },
-          { name: 'O3', value: Math.round((d.o3 / total) * 100) },
-        ];
-      }
-    } catch (e) {
-      console.warn("Composition API failed");
-    }
-
-    return [
-      { name: 'PM2.5', value: 40 },
-      { name: 'PM10', value: 30 },
-      { name: 'NO2', value: 20 },
-      { name: 'O3', value: 10 },
-    ];
-  },
-
-  /* ---------- AI Briefing ---------- */
-  getAIBriefing: async (city, persona) => {
+  /* ---------- Groq AI Briefing ---------- */
+  getAIBriefing: async (city, persona = 'General Public') => {
     try {
       const res = await apiClient.get('/api/v1/ai/briefing', {
         params: { city, persona },
+        timeout: ML_REQUEST_TIMEOUT_MS,
       });
       return res.data;
     } catch (e) {
       if (e.response && e.response.status === 429) {
-          throw new Error("RATE_LIMITED");
+        throw new Error('RATE_LIMITED');
       }
-      return {
-        status: "success",
-        data: {
-          explanation:
-            "Air quality is influenced by traffic density, particulate buildup, and local weather stability.",
-        },
-      };
+      throw new Error(e?.response?.data?.detail || 'AI briefing service unavailable');
     }
   },
 };

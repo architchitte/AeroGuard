@@ -1,8 +1,10 @@
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Union
+
 
 class PollutantValue(BaseModel):
-    v: float
+    v: Optional[float] = None
+
 
 class IaqiNode(BaseModel):
     pm25: Optional[PollutantValue] = None
@@ -11,11 +13,18 @@ class IaqiNode(BaseModel):
     o3: Optional[PollutantValue] = None
     so2: Optional[PollutantValue] = None
     co: Optional[PollutantValue] = None
+    t: Optional[PollutantValue] = None
+    h: Optional[PollutantValue] = None
+    w: Optional[PollutantValue] = None
+    p: Optional[PollutantValue] = None
+    dew: Optional[PollutantValue] = None
+
 
 class CityNode(BaseModel):
     name: str
-    geo: List[float]
-    url: str
+    geo: List[float] = []
+    url: Optional[str] = None
+
 
 class ForecastDay(BaseModel):
     avg: float
@@ -23,23 +32,27 @@ class ForecastDay(BaseModel):
     max: float
     min: float
 
+
 class DailyForecast(BaseModel):
     pm25: Optional[List[ForecastDay]] = None
     pm10: Optional[List[ForecastDay]] = None
     o3: Optional[List[ForecastDay]] = None
     uvi: Optional[List[ForecastDay]] = None
 
+
 class ForecastNode(BaseModel):
     daily: Optional[DailyForecast] = None
 
+
 class WaqiDataNode(BaseModel):
-    aqi: int
-    idx: int
-    city: CityNode
-    dominentpol: str
-    iaqi: IaqiNode
+    aqi: Optional[Union[int, float, str]] = None
+    idx: Optional[int] = None
+    city: Optional[CityNode] = None
+    dominentpol: Optional[str] = None
+    iaqi: Optional[IaqiNode] = None
     forecast: Optional[ForecastNode] = None
+
 
 class WaqiResponse(BaseModel):
     status: str
-    data: WaqiDataNode
+    data: Optional[Union[WaqiDataNode, Any]] = None

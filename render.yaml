@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: aeroguard-backend
+    runtime: python
+    rootDir: AeroGuard-Backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ML_SERVICE_URL
+        sync: false
+      - key: ML_SERVICE_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: REALTIME_AQI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false

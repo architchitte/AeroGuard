@@ -47,14 +47,13 @@ def test_ml_forecasting(client: httpx.Client):
     print(f"\n{CYAN}--- Test 2: ML Forecasting Ensemble ---{RESET}")
     url = f"{BASE_URL}/api/v1/forecast/"
     
-    # Create a dummy payload matching ForecastRequest schema (a 2D list of floats).
-    # Shape logic depends on your specific model, assuming 24 timesteps by 15 features here.
+    # Create a dummy payload matching the model's validated 7-timestep, 11-feature schema.
     dummy_features = [[0.5] * 11 for _ in range(7)] 
     payload = {"features": dummy_features}
     
     try:
-        # Increased timeout to 90.0 to handle massive ensemble cold-start loading
-        response = client.post(url, json=payload, timeout=90.0)
+        # Hugging Face may need several minutes to wake and load the model artifacts.
+        response = client.post(url, json=payload, timeout=330.0)
         if response.status_code == 200:
             data = response.json()
             if "forecasts" in data and "components" in data:
@@ -62,7 +61,7 @@ def test_ml_forecasting(client: httpx.Client):
             else:
                 print_failure(f"Response missing 'forecasts' or 'components'. Got: {data}")
         elif response.status_code == 503:
-            print_failure(f"Endpoint returned 503 Service Unavailable. (Ensure ML artifacts are placed in app/ml/artifacts/). Response: {response.text}")
+            print_failure(f"Endpoint returned 503 Service Unavailable. (Check ML_SERVICE_URL and the Hugging Face Space readiness.) Response: {response.text}")
         else:
             print_failure(f"Expected 200 OK, got {response.status_code}. Response: {response.text}")
     except Exception as e:

@@ -117,6 +117,7 @@ Thumbs.db
 # =========================
 *.pkl
 *.pickle
+!AeroGuard-ML-Service/app/models/sarima_AQI.pkl
 models/checkpoints/
 data/raw/
 data/proc
